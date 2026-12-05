@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+
+{% block title %}Products | ShopZone{% endblock %}
+
+{% block content %}
+<section class="py-5 bg-white">
+    <div class="container">
+        <h1 class="fw-bold mb-4">Products</h1>
+
+        <form method="get" action="{{ url_for('products') }}" class="mb-4" role="search">
+            <div class="row g-2 align-items-end">
+                <div class="col-12 col-md-4">
+                    <label for="product-category" class="form-label">Category</label>
+                    <select
+                        id="product-category"
+                        name="category"
+                        class="form-select"
+                        onchange="this.form.submit()">
+                        <option value="">All categories</option>
+                        {% for item in categories %}
+                            <option value="{{ item.category }}"
+                                    {% if item.category == selected_category %}selected{% endif %}>
+                                {{ item.category }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col">
+                    <label for="product-search" class="visually-hidden">Search products</label>
+                    <div class="input-group">
+                        <input
+                            type="search"
+                            id="product-search"
+                            name="q"
+                            class="form-control"
+                            placeholder="Search products..."
+                            value="{{ search or '' }}">
+                        <a
+                            class="btn btn-outline-secondary"
+                            href="{{ url_for('products', category=selected_category) }}"
+                            aria-label="Clear product search">
+                            Clear
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </form>
+
+        <div class="row g-4">
+            {% if catalog_unavailable %}
+                <div class="col-12">
+                    <p class="alert alert-danger">
+                        The product catalog is temporarily unavailable. Please try again later.
+                    </p>
+                </div>
+            {% elif products %}
+            {% for product in products %}
+                {% set is_keyboard = 'keyboard' in (product.name or '')|lower %}
+                {% set local_image_url = url_for('static', filename='images/products/' ~ product.image_name) if product.image_name else '' %}
+                {% set keyboard_image_url = url_for('static', filename='images/products/keyboard.svg') %}
+                <div class="col-6 col-lg-3">
+                    <div class="card border-0 shadow-sm h-100">
+                        <div class="bg-light text-center">
+                            {% if product.image_path or product.image_name or is_keyboard %}
+                                <img
+                                    {% if is_keyboard %}
+                                        src="{{ keyboard_image_url }}"
+                                    {% elif product.image_path %}
+                                        src="{{ product.image_path
+                                            if product.image_path.startswith('http')
+                                            else url_for('static', filename=product.image_path | replace('\\', '/') | trim('/')) }}"
+                                    {% elif product.image_name %}
+                                        src="{{ local_image_url }}"
+                                    {% else %}
+                                        src="{{ keyboard_image_url }}"
+                                    {% endif %}
+                                    data-fallback="{{ local_image_url if not is_keyboard and product.image_path and product.image_name else '' }}"
+                                    alt="{{ product.name }}"
+                                    class="w-100"
+                                    style="height: 220px; object-fit: cover;"
+                                    onerror="if (this.dataset.fallback) { const image = this.dataset.fallback; this.dataset.fallback = ''; this.src = image; } else { this.style.display='none'; this.nextElementSibling.style.display='flex'; }">
+                                <div class="align-items-center justify-content-center text-secondary"
+                                     style="height: 220px; display: none;">
+                                    <i class="bi bi-box-seam" style="font-size: 80px;" aria-hidden="true"></i>
+                                </div>
+                            {% else %}
+                                <div class="d-flex align-items-center justify-content-center text-secondary"
+                                     style="height: 220px;">
+                                    <i class="bi bi-box-seam" style="font-size: 80px;" aria-hidden="true"></i>
+                                </div>
+                            {% endif %}
+                        </div>
+
+                        <div class="card-body">
+                            <h2 class="h5 card-title">{{ product.name }}</h2>
+                            {% if product.category %}
+                                <p class="text-muted mb-2">{{ product.category }}</p>
+                            {% endif %}
+                            <p class="fw-bold mb-0">₹{{ "%.2f"|format(product.price or 0) }}</p>
+                            <a class="btn btn-outline-dark w-100 mt-3"
+                               href="{{ url_for('product_details', product_id=product.id) }}">
+                                View Product
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            {% endfor %}
+            {% else %}
+                <div class="col-12">
+                    <p class="text-muted">
+                        {% if search %}
+                            No products match "{{ search }}".
+                        {% else %}
+                            No products are available.
+                        {% endif %}
+                    </p>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</section>
+{% endblock %}
