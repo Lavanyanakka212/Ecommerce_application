@@ -1,89 +1,103 @@
 {% extends "base.html" %}
 
-{% block title %}Cart | ShopZone{% endblock %}
+{% block title %}Your Cart | ShopZone{% endblock %}
 
 {% block content %}
-<section class="py-5 bg-white">
-    <div class="container">
-        <h1 class="fw-bold mb-4">Shopping Cart</h1>
+<section class="container py-5">
+    <h1 class="fw-bold mb-4">Your Cart</h1>
 
-        {% if items %}
-            <div class="table-responsive">
-                <table class="table align-middle">
-                    <thead>
+    {% if items %}
+        <div class="table-responsive">
+            <table class="table align-middle">
+                <thead>
+                    <tr>
+                        <th scope="col">Product</th>
+                        <th scope="col">Unit price</th>
+                        <th scope="col">Quantity</th>
+                        <th scope="col">Subtotal</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {% for item in items %}
                         <tr>
-                            <th scope="col">Image</th>
-                            <th scope="col">Product</th>
-                            <th scope="col">Quantity</th>
-                            <th scope="col">Price</th>
-                            <th scope="col">Subtotal</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for item in items %}
-                            <tr>
-                                <td>
-                                    {% set normalized_image_path = (item.image_path or '') | replace('\\', '/') | trim('/') %}
-                                    {% set local_image_url = url_for('static', filename='images/products/' ~ item.image_name) if item.image_name else '' %}
-                                    {% if normalized_image_path.startswith('http') %}
-                                        {% set image_url = normalized_image_path %}
-                                    {% elif normalized_image_path %}
-                                        {% set image_url = url_for('static', filename=normalized_image_path | replace('static/', '', 1)) %}
-                                    {% else %}
-                                        {% set image_url = local_image_url %}
-                                    {% endif %}
-                                    {% if image_url %}
-                                        <img src="{{ image_url }}"
-                                             data-fallback="{{ local_image_url if normalized_image_path and item.image_name else '' }}"
-                                             onerror="if (this.dataset.fallback) { const image = this.dataset.fallback; this.dataset.fallback = ''; this.src = image; } else { this.style.display='none'; this.nextElementSibling.style.display='flex'; }"
-                                             alt="{{ item.name }}"
-                                             class="bg-light rounded p-1"
-                                             style="width: 72px; height: 72px; object-fit: contain;">
-                                        <div class="bg-light rounded d-none align-items-center justify-content-center"
-                                             style="width: 72px; height: 72px;">
-                                            <i class="bi bi-box-seam text-secondary" aria-hidden="true"></i>
-                                        </div>
-                                    {% else %}
-                                        <div class="bg-light rounded d-flex align-items-center justify-content-center"
-                                             style="width: 72px; height: 72px;">
-                                            <i class="bi bi-box-seam text-secondary"
-                                               aria-hidden="true"></i>
-                                        </div>
-                                    {% endif %}
-                                </td>
-                                <td>
-                                    {{ item.name }}
-                                    {% if item.backordered %}
-                                        <span class="badge text-bg-warning">Backorder</span>
-                                    {% endif %}
-                                </td>
-                                <td>{{ item.quantity }}</td>
-                                {% if item.available %}
-                                    <td>₹{{ "%.2f"|format(item.price) }}</td>
-                                    <td>₹{{ "%.2f"|format(item.subtotal) }}</td>
-                                {% else %}
-                                    <td colspan="2" class="text-danger">
-                                        Unavailable or exceeds available stock
-                                    </td>
+                            <td>
+                                {{ item.name }}
+                                {% if not item.available %}
+                                    <div class="small text-danger">
+                                        Currently unavailable in this quantity
+                                    </div>
                                 {% endif %}
-                            </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
+                            </td>
 
-            <div class="d-flex justify-content-between align-items-center">
-                <a href="{{ url_for('products') }}" class="btn btn-outline-dark">
-                    Continue Shopping
-                </a>
-                <p class="h4 fw-bold mb-0">Total: ₹{{ "%.2f"|format(total) }}</p>
-            </div>
-        {% else %}
-            <p class="text-muted">Your cart is empty.</p>
-            <a href="{{ url_for('products') }}" class="btn btn-dark">
-                Browse Products
-            </a>
-        {% endif %}
-    </div>
+                            <td>
+                                {% if item.available %}
+                                    ₹{{ "%.2f"|format(item.price) }}
+                                {% else %}
+                                    —
+                                {% endif %}
+                            </td>
+
+                            <td>
+                                <form method="post"
+                                      action="{{ url_for('update_cart', product_id=item.id) }}"
+                                      class="d-flex flex-wrap align-items-center gap-2">
+                                    <input type="hidden" name="cart_token"
+                                           value="{{ cart_token }}">
+
+                                    <button type="submit" name="action" value="decrease"
+                                            class="btn btn-outline-dark btn-sm"
+                                            aria-label="Decrease quantity of {{ item.name }}">
+                                        −
+                                    </button>
+
+                                    <span>{{ item.quantity }}</span>
+
+                                    <button type="submit" name="action" value="increase"
+                                            class="btn btn-outline-dark btn-sm"
+                                            aria-label="Increase quantity of {{ item.name }}"
+                                            {% if not item.can_increase %}disabled{% endif %}>
+                                        +
+                                    </button>
+
+                                    <button type="submit" name="action" value="remove"
+                                            class="btn btn-outline-danger btn-sm"
+                                            aria-label="Remove {{ item.name }}">
+                                        Remove
+                                    </button>
+                                </form>
+                            </td>
+
+                            <td>
+                                {% if item.available %}
+                                    ₹{{ "%.2f"|format(item.subtotal) }}
+                                {% else %}
+                                    —
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <p class="fw-bold text-end">
+            Total for available items · ₹{{ "%.2f"|format(total) }}
+        </p>
+<form method="post" action="{{ url_for('place_order') }}" class="text-end">
+    <input type="hidden" name="cart_token" value="{{ cart_token }}">
+
+    <button type="submit" class="btn btn-primary"
+            {% if items | rejectattr('available') | list %}disabled{% endif %}>
+        Place Order
+    </button>
+</form>
+    {% else %}
+        <p class="text-muted">Your cart is empty.</p>
+    {% endif %}
+
+    <a href="{{ url_for('products') }}" class="btn btn-outline-dark">
+        Continue Shopping
+    </a>
 </section>
 {% endblock %}

@@ -2,7 +2,6 @@ import os,re
 import smtplib
 import uuid 
 import bcrypt
-from decimal import Decimal
 from pathlib import Path
 from dotenv import load_dotenv
 from flask import (
@@ -18,10 +17,17 @@ from flask import (
 from mysql.connector import Error,errorcode
 from database import AuthQueries,createTables
 from utils import send_verification_email,generate_otp,otp_hash
-from database.utilsDB import get_active_products,get_product_by_id,get_product_categories
-
+from database.utilsDB import get_active_products,get_product_by_id,get_product_categories,create_pending_order,get_customer_order
+import secrets
+from decimal import Decimal
+from hashlib import sha256 #operates on raw bytes rather than text
+from payment import checkout #Razorpay integration
+from database.utilsDB import get_customer_orders, get_order_invoice_items
 load_dotenv(Path(__file__).with_name(".env"))
+from admin import admin
 app = Flask(__name__) 
+app.register_blueprint(checkout)
+app.register_blueprint(admin)
 app.secret_key = os.getenv("SECRET_KEY")
 if not app.secret_key:
     raise RuntimeError("Set SECRET_KEY in .env before starting the app.")
@@ -177,6 +183,8 @@ def login():
     session["name"] = user["username"]
     session["email"] = user["email"]
     session["role"] = role
+    if role == "ADMIN":
+        return redirect(url_for("admin.dashboard"))
     return redirect(url_for("products"))
 @app.route("/products")
 def products():
@@ -184,9 +192,15 @@ def products():
     search=request.args.get("q","").strip()
     try:
         catalog = get_active_products(
-            category=selected_category,
-            search=search,
-        )
+            category=selected_category,search=search)
+        unique_catalog = []
+        seen_product_ids = set()
+        for product in catalog:
+            product_id = product["id"]
+            if product_id not in seen_product_ids:
+                seen_product_ids.add(product_id)
+                unique_catalog.append(product)
+        catalog = unique_catalog
         categories = get_product_categories()
     except Error:
         app.logger.exception("Could not load the catalog")
@@ -216,75 +230,73 @@ def product_details(product_id):
         return "This Product is temporarily unavailable.",503
     if product is None:
         abort(404)
-    if session .get("id") and "cart_token" not in session:
+    if session.get("id") and "cart_token" not in session:
         session["cart_token"] = secrets.token_urlsafe(32)
-        
-    cart = session.get("cart", {}) 
+
+    cart = session.get("cart", {})
     cart_quantity = cart.get(str(product_id), 0)
-    remaining_to_add = (
-        None
-        if product["quantity"] <= 0
-        else max(0, product["quantity"] - cart_quantity)
-    )
+    remaining_to_add = max(0, product["quantity"] - 
+                           cart_quantity)
     return render_template(
         "user/product_details.html",
         product=product,
+        cart_token=session.get("cart_token"),
         cart_quantity=cart_quantity,
         remaining_to_add=remaining_to_add,
-        cart_token=session.get("cart_token"),
     )
-
-    
-#--------------------------------------------------
-# ADD TO Cart and View cart.....
-#--------------------------------------------------
 import secrets
-@app.route("/cart/add/<int:product_id>",methods=['GET','POST'])
+#Add to Cart,View Cart..
+@app.post("/cart/add/<int:product_id>")
 def add_to_cart(product_id):
-    if  not session.get("id"):
-        flash("Login to add products to your cart.","info")
-        return redirect(url_for('login'))
+    if not session.get("id"):
+        flash("Log in to add products to your cart.", "info")
+        return redirect(url_for("login"))
+
     expected_token = session.get("cart_token")
-    submitted_token = request.form.get("cart_token","")
-    if  not expected_token or not secrets.compare_digest(
-        expected_token.encode('utf-8'),
-        submitted_token.encode('utf-8'),):
+    submitted_token = request.form.get("cart_token", "")
+
+    if not expected_token or not secrets.compare_digest(
+        expected_token.encode("utf-8"),
+        submitted_token.encode("utf-8"),
+    ):
         abort(400)
+
     try:
         product = get_product_by_id(product_id)
     except Error:
         app.logger.exception("Could not load product %s for the cart", product_id)
         flash("Could not add the product. Please try again.", "danger")
         return redirect(url_for("product_details", product_id=product_id))
+
     if product is None:
         abort(404)
+
     if product["price"] is None:
-        flash("This product is not available for purchase.","warning")
-        return redirect(url_for("product_details",product_id=product_id))
-    cart = session.get("cart",{})
+        flash("This product does not have a price yet.", "warning")
+        return redirect(url_for("product_details", product_id=product_id))
+
+    cart = session.get("cart", {})
     product_key = str(product_id)
-    quantity = cart.get(product_key,0) + 1
-    if product["quantity"] > 0 and quantity > product["quantity"]:
-        flash("Cannot add more than available stock.","warning")
-        return redirect(url_for("product_details",product_id=product_id))
-    cart [product_key] = quantity
+    quantity = cart.get(product_key, 0) + 1
+
+    if quantity > product["quantity"]:
+        flash("There is not enough stock to add another unit.", "warning")
+        return redirect(url_for("product_details", product_id=product_id))
+
+    cart[product_key] = quantity
     session["cart"] = cart
-    message = (
-        "Backorder added to cart."
-        if product["quantity"] <= 0
-        else "Product added to cart."
-    )
-    flash(message, "success")
+
+    flash(f'{product["name"]} added to your cart.', "success")
     return redirect(url_for("view_cart"))
 
-@app.route('/cart/update/<int:product_id>')
+@app.route('/cart/update/<int:product_id>',methods=['POST'])
 def update_cart(product_id):
-    if  not session.get("id"):
-        flash("Login to add products to your cart.","info")
-        return redirect(url_for('login'))
+    if not session.get("id"):
+        flash("Log in to add products to your cart.", "info")
+        return redirect(url_for("login"))
     expected_token = session.get("cart_token")
-    submitted_token = request.form.get("cart_token","")
-    if  not expected_token or not secrets.compare_digest(
+    submitted_token = request.form.get("cart_token", "")
+    if not expected_token or not secrets.compare_digest(
         expected_token.encode('utf-8'),
         submitted_token.encode('utf-8'),):
         abort(400)
@@ -295,61 +307,158 @@ def update_cart(product_id):
     product_key = str(product_id)
     quantity = cart.get(product_key,0)
     if quantity == 0:
-        flash("This Product is not longer in the cart..","info")
+        flash("This product is not longer in your cart..","info")
         return redirect(url_for("view_cart"))
-
-
-@app.route("/cart")
+    if action == "increase":
+        try:
+            product = get_product_by_id(product_id)
+        except Error:
+            app.logger.exception("Could not check stock for product"
+            "%s",product_id)
+            flash("Couldnot update the quantity.Please try again",
+                  "danger")
+            return redirect(url_for("view_cart"))
+        if product is None or product["price"] is None:
+            flash("This product is Currently unavailable","warning")
+            return redirect(url_for("view_cart"))
+        new_quantity = quantity+1
+        if new_quantity > product['quantity']:
+            flash("There is not enough Stock","warning")
+            return redirect(url_for("view_cart"))
+        cart[product_key] = new_quantity
+    elif action == "decrease" and quantity > 1:
+        cart[product_key] = quantity-1
+    else:
+        cart.pop(product_key)
+        flash("Item is removed from the cart","info")
+    session['cart']=cart
+    return redirect(url_for("view_cart"))
+@app.get("/cart")
 def view_cart():
     if not session.get("id"):
-        flash("login to view your cart","info")
+        flash("Log in to view your cart.", "info")
         return redirect(url_for("login"))
-    cart = session.get("cart",{})
+    if "cart_token" not in session:
+        session["cart_token"] = secrets.token_urlsafe(32)
+
+    if "checkout_key" not in session:
+        session["checkout_key"] = secrets.token_hex(16)
+    
+    cart = session.get("cart", {})
     items = []
     total = Decimal("0.00")
     try:
-        for product_key,quantity in cart.items():
-            
+        for product_key, quantity in cart.items():
+            product_id = int(product_key)
             product = get_product_by_id(int(product_key))
-            if (
-                product is None
-                or product["price"] is None
-                or (
-                    product["quantity"] > 0
-                    and quantity > product["quantity"]
-                )
-            ):
-                items.append({
-                    "id":product["id"] if product else int(product_key),
-                    "name":product["name"] if product else "Unknown Product",
-                    "image_path":product.get("image_path") if product else None,
-                    "image_name":product.get("image_name") if product else None,
-                    "quantity":quantity,
-                    "available":False,
-                    "backordered":False,
-                })
-                continue
-            price=Decimal(str(product["price"])).quantize(Decimal("0.01"))
-            subtotal = price * quantity
-            total += subtotal
-            items.append({
-                "id":product['id'],
-                "name":product['name'],
-                "image_path":product.get("image_path"),
-                "image_name":product.get("image_name"),
+            item = {
+                "id":product_id,
+                "name":product["name"] if product else "Unavailable",
                 "quantity":quantity,
-                "price":price,
-                "subtotal":subtotal,
-                "available":True,
-                "backordered":product["quantity"] <= 0,
-            })
+                "available":False,
+                "can_increase":False
+            }
+            if (
+                product is not None
+                and product["price"] is not None
+                and quantity <= product["quantity"]
+            ):
+                price = Decimal(str(product["price"])).quantize(Decimal("0.01"))
+                subtotal = price * quantity
+                total += subtotal
+                item.update(available=True,
+                            can_increase = quantity<product["quantity"],
+                            price=price,
+                            subtotal = subtotal,)
+                items.append(item)
     except Error:
         app.logger.exception("Could not load the cart")
-        return "Your cart is temporarily unavailable.",503
-    return render_template("user/cart.html",items=items,total=total)
-        
+        return "Your cart is temporarily unavailable.", 503
+    return render_template("user/cart.html",
+                           cart_token=session["cart_token"],
+                            items=items, 
+                            total=total)
+@app.route('/orders',methods=['POST'])
+def place_order():
+    """For placing the order"""
+    user_id = session.get("id")
+    if not user_id:
+        return redirect(url_for("login"))
+    cart = session.get("cart",{})
+    if not cart:
+        flash("Add a product before placing an order.","info")
+        return redirect(url_for("view_cart"))
+    expected_token = session.get("cart_token")
+    submitted_token = request.form.get("cart_token", "")
+    if not expected_token or not secrets.compare_digest(
+        expected_token.encode("utf-8"),
+        submitted_token.encode("utf-8")
+    ):
+        abort(400)
+    checkout_key = sha256(expected_token.encode("utf-8")).hexdigest()
+    try:
+        order_id = create_pending_order(user_id,cart,checkout_key)
+    except ValueError as error:
+        flash(str(error),"warning")
+        return redirect(url_for("view_cart"))
+    except Error:
+        app.logger.exception("Could not create order for user %s",
+                             user_id)
+        flash("Could not place the order","danger")
+        return redirect(url_for("view_cart"))
+    session.pop("cart",None)
+    session.pop("cart_token",None)
+    return redirect(url_for("order_confirmation",
+                            order_id=order_id))
+#Route for orders with id 
+@app.route('/orders/<int:order_id>/confirmation')
+def order_confirmation(order_id):
+    user_id = session.get("id")
+    if not user_id:
+        return redirect(url_for('login'))
+    try:
+        order = get_customer_order(order_id,user_id)
+    except Error:
+        app.logger.exception("Could not load order %s",
+                             order_id)
+        abort(503)
+    if order is None:
+        abort(404)
+    if "payment_token" not in session:
+        session["payment_token"] = secrets.token_urlsafe(32)
+    return render_template("user/order_confirmation.html",
+                           order=order,
+                           payment_token = 
+                           session["payment_token"])
+#orders and invoice routes
+@app.get("/orders")
+def order_history():
+    user_id = session.get("id")
+    if not user_id:
+        return redirect(url_for("login"))
+    orders = get_customer_orders(user_id)
+    return render_template("user/order_history.html",
+                           orders=orders)
 
-            
+@app.get('/orders/<int:order_id>/invoice')
+def order_invoice(order_id):
+    user_id = session.get("id")
+    if not user_id:
+        return redirect(url_for("login"))
+    order = get_customer_order(order_id,user_id)
+    if not order or not order["payment_id"]:
+        abort(404)
+    items = get_order_invoice_items(order_id,user_id)
+    if not items:
+        abort(404)
+    return render_template("user/invoice.html",
+                           order=order,
+                           items=items)
+
+
+
+
+
 
 
 

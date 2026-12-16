@@ -2,13 +2,217 @@
 
 {% block title %}Products | ShopZone{% endblock %}
 
-{% block content %}
-<section class="py-5 bg-white">
-    <div class="container">
-        <h1 class="fw-bold mb-4">Products</h1>
+{% block extra_css %}
+<style>
+    .catalog-page {
+        min-height: 65vh;
+        padding: 3.5rem 0 5rem;
+        background: #f7f8fc;
+    }
 
-        <form method="get" action="{{ url_for('products') }}" class="mb-4" role="search">
-            <div class="row g-2 align-items-end">
+    .catalog-heading {
+        padding: 2rem 0 2.25rem;
+    }
+
+    .catalog-eyebrow {
+        color: #5965d8;
+        font-size: .78rem;
+        font-weight: 700;
+        letter-spacing: .14em;
+        text-transform: uppercase;
+    }
+
+    .catalog-title {
+        margin: .55rem 0 .65rem;
+        color: #182033;
+        font-size: clamp(2.2rem, 5vw, 3.5rem);
+        font-weight: 750;
+        letter-spacing: -.045em;
+    }
+
+    .catalog-description {
+        max-width: 38rem;
+        color: #697386;
+        font-size: 1.05rem;
+    }
+
+    .catalog-toolbar {
+        margin-bottom: 2rem;
+        padding: 1.15rem;
+        border: 1px solid #e8eaf1;
+        border-radius: 1rem;
+        background: #fff;
+        box-shadow: 0 8px 24px rgba(28, 37, 64, .045);
+    }
+
+    .catalog-toolbar .form-label {
+        color: #4b5568;
+        font-size: .82rem;
+        font-weight: 650;
+    }
+
+    .catalog-toolbar .form-control,
+    .catalog-toolbar .form-select,
+    .catalog-toolbar .btn {
+        min-height: 46px;
+        border-color: #e2e5ed;
+        border-radius: .7rem;
+    }
+
+    .catalog-toolbar .input-group .form-control {
+        border-top-right-radius: 0;
+        border-bottom-right-radius: 0;
+    }
+
+    .catalog-toolbar .input-group .btn {
+        border-top-left-radius: 0;
+        border-bottom-left-radius: 0;
+    }
+
+    .catalog-card {
+        overflow: hidden;
+        border: 1px solid #e9ebf2;
+        border-radius: 1rem;
+        background: #fff;
+        box-shadow: 0 5px 18px rgba(28, 37, 64, .045);
+        transition: transform .18s ease, box-shadow .18s ease;
+    }
+
+    .catalog-card:hover {
+        transform: translateY(-4px);
+        box-shadow: 0 16px 34px rgba(28, 37, 64, .12);
+    }
+
+    .catalog-image {
+        display: flex;
+        height: 230px;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        background: linear-gradient(145deg, #f3f5fa, #fafbfe);
+    }
+
+    .catalog-image img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        padding: 1.1rem;
+        transition: transform .2s ease;
+    }
+
+    .catalog-card:hover .catalog-image img {
+        transform: scale(1.035);
+    }
+
+    .catalog-placeholder {
+        color: #a4acbd;
+        font-size: 3.5rem;
+    }
+
+    .catalog-card .card-body {
+        display: flex;
+        flex-direction: column;
+        padding: 1.15rem;
+    }
+
+    .catalog-category {
+        align-self: flex-start;
+        margin-bottom: .65rem;
+        padding: .3rem .6rem;
+        border-radius: 999px;
+        background: #f0f1ff;
+        color: #545fc4;
+        font-size: .72rem;
+        font-weight: 650;
+    }
+
+    .catalog-product-name {
+        min-height: 3rem;
+        margin-bottom: .4rem;
+        color: #20283a;
+        font-size: 1.05rem;
+        font-weight: 650;
+    }
+
+    .catalog-price {
+        margin-bottom: 1rem;
+        color: #182033;
+        font-size: 1.2rem;
+        font-weight: 750;
+    }
+
+    .catalog-view-button {
+        margin-top: auto;
+        padding: .7rem 1rem;
+        border: 0;
+        border-radius: .7rem;
+        background: #394c73;
+        color: #fff;
+        font-weight: 600;
+    }
+
+    .catalog-view-button:hover,
+    .catalog-view-button:focus {
+        background: #2d3e61;
+        color: #fff;
+    }
+
+    .catalog-message {
+        padding: 3rem 1.5rem;
+        border: 1px solid #e9ebf2;
+        border-radius: 1rem;
+        background: #fff;
+        text-align: center;
+    }
+
+    .catalog-message-icon {
+        margin-bottom: .85rem;
+        color: #8a93a8;
+        font-size: 2rem;
+    }
+
+    @media (max-width: 575.98px) {
+        .catalog-page {
+            padding: 1.75rem 0 3rem;
+        }
+
+        .catalog-heading {
+            padding: 1rem 0 1.5rem;
+        }
+
+        .catalog-image {
+            height: 175px;
+        }
+
+        .catalog-card .card-body {
+            padding: .9rem;
+        }
+
+        .catalog-product-name {
+            min-height: 2.6rem;
+            font-size: .95rem;
+        }
+
+        .catalog-price {
+            font-size: 1.05rem;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<section class="catalog-page">
+    <div class="container">
+        <header class="catalog-heading">
+            <span class="catalog-eyebrow">ShopZone collection</span>
+            <h1 class="catalog-title">Find your next favorite.</h1>
+            <p class="catalog-description mb-0">
+                Explore our collection and find the right product for you.
+            </p>
+        </header>
+
+        <form method="get" action="{{ url_for('products') }}" class="catalog-toolbar" role="search">
+            <div class="row g-3 align-items-end">
                 <div class="col-12 col-md-4">
                     <label for="product-category" class="form-label">Category</label>
                     <select
@@ -27,16 +231,20 @@
                 </div>
                 <div class="col">
                     <label for="product-search" class="visually-hidden">Search products</label>
-                    <div class="input-group">
+                    <div class="input-group flex-nowrap">
+                        <span class="input-group-text bg-white border-end-0"
+                              style="border-color: #e2e5ed; border-radius: .7rem 0 0 .7rem;">
+                            <i class="bi bi-search text-secondary" aria-hidden="true"></i>
+                        </span>
                         <input
                             type="search"
                             id="product-search"
                             name="q"
-                            class="form-control"
+                            class="form-control border-start-0"
                             placeholder="Search products..."
                             value="{{ search or '' }}">
                         <a
-                            class="btn btn-outline-secondary"
+                            class="btn btn-outline-secondary px-3"
                             href="{{ url_for('products', category=selected_category) }}"
                             aria-label="Clear product search">
                             Clear
@@ -49,18 +257,22 @@
         <div class="row g-4">
             {% if catalog_unavailable %}
                 <div class="col-12">
-                    <p class="alert alert-danger">
+                    <p class="alert alert-danger mb-0">
                         The product catalog is temporarily unavailable. Please try again later.
                     </p>
                 </div>
             {% elif products %}
+            {% set seen_product_names = namespace(values=[]) %}
             {% for product in products %}
+                {% set product_name_key = (product.name or '')|trim|lower %}
+                {% if product_name_key not in seen_product_names.values %}
+                {% set _ = seen_product_names.values.append(product_name_key) %}
                 {% set is_keyboard = 'keyboard' in (product.name or '')|lower %}
                 {% set local_image_url = url_for('static', filename='images/products/' ~ product.image_name) if product.image_name else '' %}
                 {% set keyboard_image_url = url_for('static', filename='images/products/keyboard.svg') %}
-                <div class="col-6 col-lg-3">
-                    <div class="card border-0 shadow-sm h-100">
-                        <div class="bg-light text-center">
+                <div class="col-6 col-lg-4 col-xl-3">
+                    <article class="card catalog-card h-100">
+                        <div class="catalog-image">
                             {% if product.image_path or product.image_name or is_keyboard %}
                                 <img
                                     {% if is_keyboard %}
@@ -76,44 +288,53 @@
                                     {% endif %}
                                     data-fallback="{{ local_image_url if not is_keyboard and product.image_path and product.image_name else '' }}"
                                     alt="{{ product.name }}"
-                                    class="w-100"
-                                    style="height: 220px; object-fit: cover;"
                                     onerror="if (this.dataset.fallback) { const image = this.dataset.fallback; this.dataset.fallback = ''; this.src = image; } else { this.style.display='none'; this.nextElementSibling.style.display='flex'; }">
-                                <div class="align-items-center justify-content-center text-secondary"
-                                     style="height: 220px; display: none;">
-                                    <i class="bi bi-box-seam" style="font-size: 80px;" aria-hidden="true"></i>
+                                <div class="catalog-placeholder"
+                                     style="display: none;">
+                                    <i class="bi bi-box-seam" aria-hidden="true"></i>
                                 </div>
                             {% else %}
-                                <div class="d-flex align-items-center justify-content-center text-secondary"
-                                     style="height: 220px;">
-                                    <i class="bi bi-box-seam" style="font-size: 80px;" aria-hidden="true"></i>
+                                <div class="catalog-placeholder">
+                                    <i class="bi bi-box-seam" aria-hidden="true"></i>
                                 </div>
                             {% endif %}
                         </div>
 
                         <div class="card-body">
-                            <h2 class="h5 card-title">{{ product.name }}</h2>
                             {% if product.category %}
-                                <p class="text-muted mb-2">{{ product.category }}</p>
+                                <span class="catalog-category">{{ product.category }}</span>
                             {% endif %}
-                            <p class="fw-bold mb-0">₹{{ "%.2f"|format(product.price or 0) }}</p>
-                            <a class="btn btn-outline-dark w-100 mt-3"
+                            <h2 class="catalog-product-name">{{ product.name }}</h2>
+                            <p class="catalog-price">₹{{ "%.2f"|format(product.price or 0) }}</p>
+                            <a class="btn catalog-view-button w-100"
                                href="{{ url_for('product_details', product_id=product.id) }}">
-                                View Product
+                                View product <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i>
                             </a>
                         </div>
-                    </div>
+                    </article>
                 </div>
+                {% endif %}
             {% endfor %}
             {% else %}
                 <div class="col-12">
-                    <p class="text-muted">
+                    <div class="catalog-message">
+                        <div class="catalog-message-icon">
+                            <i class="bi bi-search" aria-hidden="true"></i>
+                        </div>
+                        <h2 class="h5 fw-bold">No products found</h2>
+                        <p class="text-secondary mb-3">
                         {% if search %}
-                            No products match "{{ search }}".
+                            No products match “{{ search }}”.
                         {% else %}
-                            No products are available.
+                            There are no products to show right now.
                         {% endif %}
-                    </p>
+                        </p>
+                        {% if search or selected_category %}
+                            <a class="btn btn-outline-secondary" href="{{ url_for('products') }}">
+                                Clear filters
+                            </a>
+                        {% endif %}
+                    </div>
                 </div>
             {% endif %}
         </div>

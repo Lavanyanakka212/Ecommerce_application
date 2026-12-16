@@ -46,8 +46,9 @@ def createTables():
         CREATE TABLE IF NOT EXISTS ORDERS(
             ORDERID BIGINT AUTO_INCREMENT PRIMARY KEY,
             USERID BIGINT,
-            STATUS ENUM('PENDING','SHIPPED','DELIVERED','CANCELLED') DEFAULT 'PENDING',
+            STATUS ENUM('PENDING','PAID','SHIPPED','DELIVERED','CANCELLED') DEFAULT 'PENDING',
             ADDRESS VARCHAR(255),
+            CHECKOUT_KEY CHAR(64) UNIQUE,
             CREATED_AT TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (USERID) REFERENCES USERS(USERID)
         );"""
@@ -107,6 +108,26 @@ def createTables():
         }
         for column_name, migration in migrations.items():
             if column_name not in existing_columns:
+                cursor.execute(migration)
+
+        cursor.execute("SHOW COLUMNS FROM ORDERS")
+        order_columns = {row[0].lower() for row in cursor.fetchall()}
+        if "checkout_key" not in order_columns:
+            cursor.execute(
+                "ALTER TABLE ORDERS ADD COLUMN CHECKOUT_KEY CHAR(64) UNIQUE"
+            )
+        cursor.execute(
+            """ALTER TABLE ORDERS MODIFY STATUS
+            ENUM('PENDING','PAID','SHIPPED','DELIVERED','CANCELLED')
+            DEFAULT 'PENDING'"""
+        )
+        migrations = {
+            "razorpay_order_id": "ALTER TABLE ORDERS ADD COLUMN RAZORPAY_ORDER_ID VARCHAR(100)",
+            "razorpay_payment_id": "ALTER TABLE ORDERS ADD COLUMN RAZORPAY_PAYMENT_ID VARCHAR(100)",
+            "payment_amount_paise": "ALTER TABLE ORDERS ADD COLUMN PAYMENT_AMOUNT_PAISE INT UNSIGNED",
+        }
+        for column_name, migration in migrations.items():
+            if column_name not in order_columns:
                 cursor.execute(migration)
 
         db_config.commit()
